@@ -1,11 +1,12 @@
 import jsQR from 'jsqr'
-import { DuitNowEmvSchema } from '../../shared/schemas/room'
+import { DuitNowEmvSchema, duitNowPayloadRejection } from '../../shared/schemas/room'
 
 type QrImageData = Pick<ImageData, 'data' | 'width' | 'height'>
-function scan({ data, width, height }: QrImageData, onRejected?: () => void) {
+type OnRejected = (check: string) => void
+function scan({ data, width, height }: QrImageData, onRejected?: OnRejected) {
   const decoded = jsQR(data, width, height, { inversionAttempts: 'attemptBoth' })?.data
   const payload = DuitNowEmvSchema.safeParse(decoded).data
-  if (decoded !== undefined && !payload) onRejected?.()
+  if (decoded !== undefined && !payload) onRejected?.(duitNowPayloadRejection(decoded) ?? 'validation-failed')
   return payload
 }
 
@@ -69,7 +70,7 @@ function enhancePink(image: QrImageData, fraction: number): QrImageData | undefi
   return { data, width, height }
 }
 
-export function decodeDuitNowQrFromImageData(image: QrImageData, onRejected?: () => void): string | undefined {
+export function decodeDuitNowQrFromImageData(image: QrImageData, onRejected?: OnRejected): string | undefined {
   const raw = scan(image, onRejected)
   if (raw) return raw
   for (const fraction of [1, 0.75, 0.55]) {

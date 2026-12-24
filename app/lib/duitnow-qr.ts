@@ -1,4 +1,4 @@
-import { DuitNowEmvSchema, maxQrDataUrlLength } from '#shared/schemas/room'
+import { DuitNowEmvSchema, duitNowPayloadRejection, maxQrDataUrlLength } from '#shared/schemas/room'
 
 type NativeDetector = new (options: { formats: string[] }) => {
   detect(source: HTMLImageElement | HTMLCanvasElement): Promise<{ rawValue: string }[]>
@@ -23,6 +23,7 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
 
   const browser = globalThis as typeof globalThis & { BarcodeDetector?: NativeDetector }
   let native = 'unavailable'
+  const nativeChecks = new Set<string>()
   if (browser.BarcodeDetector) {
     try {
       const detector = new browser.BarcodeDetector({ formats: ['qr_code'] })
@@ -30,6 +31,7 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
       for (const { rawValue } of codes) {
         const payload = DuitNowEmvSchema.safeParse(rawValue).data
         if (payload) return payload
+        nativeChecks.add(duitNowPayloadRejection(rawValue) ?? 'validation-failed')
       }
       native = codes.length ? 'payload-rejected' : 'no-code-found'
     } catch {
@@ -39,8 +41,10 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
 
   if (!capped) drawImage(context, image, maxSide, false)
   const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
-  const logFailure = (reason: string) => console.error('[duitnow-qr] decode failed', {
+  const logFailure = (reason: string, checks?: string[]) => console.error('[duitnow-qr] decode failed', {
     reason, native, width, height, originalWidth: image.naturalWidth, originalHeight: image.naturalHeight,
+    ...(checks?.length ? { checks } : {}),
+    ...(nativeChecks.size ? { nativeChecks: [...nativeChecks] } : {}),
   })
   let workerStage = 'worker-start'
   try {
@@ -48,14 +52,16 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
     workerStage = 'worker-post'
     try {
       return await new Promise<string | undefined>((resolve) => {
-        const fail = (reason: string) => {
-          logFailure(reason)
+        const fail = (reason: string, checks?: string[]) => {
+          logFailure(reason, checks)
           resolve(undefined)
         }
-        worker.onmessage = (event: MessageEvent<{ payload?: string, rejected: boolean }>) => {
+        worker.onmessage = (event: MessageEvent<{ payload?: string, checks: string[] }>) => {
           const payload = DuitNowEmvSchema.safeParse(event.data?.payload).data
           if (payload) resolve(payload)
-          else fail(event.data?.rejected || event.data?.payload !== undefined ? 'payload-rejected' : 'no-code-found')
+          else if (event.data?.checks?.length) fail('payload-rejected', event.data.checks)
+          else if (event.data?.payload !== undefined) fail('payload-rejected', ['worker-result-invalid'])
+          else fail('no-code-found')
         }
         worker.onerror = () => fail('worker-error')
         worker.onmessageerror = () => fail('worker-message-error')
