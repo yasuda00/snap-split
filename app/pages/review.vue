@@ -90,7 +90,7 @@ async function uploadQr(event: Event) {
     qr.value = prepared.dataUrl
     emv.value = prepared.payload
     duitnowId.value = ''
-    if (!emv.value) qrError.value = 'Could not read a MYR payment code. Guests will see the original image without an auto-filled amount.'
+    if (!emv.value) qrError.value = 'Could not read a MYR payment code. Guests will see the uploaded QR image without an auto-filled amount.'
   } catch {
     qrError.value = 'Could not prepare the QR image. Try a tightly cropped PNG, JPG, or WebP.'
   } finally {
