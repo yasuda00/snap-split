@@ -39,7 +39,7 @@ async function scanPhoto(event: Event) {
     }
     status.value = 'Reading receipt…'
     const body = new FormData()
-    body.set('image', compressed, 'receipt.webp')
+    body.set('image', compressed, compressed.type === 'image/webp' ? 'receipt.webp' : 'receipt.jpg')
     store.draft = await $fetch<ReceiptParseResult>('/api/receipt/parse', { method: 'POST', body, retry: 0 })
     await navigateTo('/review')
   } catch (error) {

@@ -5,7 +5,7 @@ import { Button } from '~/components/ui/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '~/components/ui/drawer'
 import { formatRinggit } from '~/lib/receipt-money'
 import { guestPaymentToken, savedGuestProfile } from '~/lib/split-guest'
-import { compressReceiptPhoto } from '~/lib/receipt-photo'
+import { compressReceiptPhoto, receiptPhotoTypes } from '~/lib/receipt-photo'
 import { buildDynamicDuitNowQr, parseEmvQr } from '#shared/utils/duitnow-emv'
 import type { ParticipantShare } from '#shared/schemas/receipt'
 import type { SettlementLine } from '#shared/schemas/settlement'
@@ -76,10 +76,6 @@ async function verifyReceipt(file: File) {
   const person = share.value
   if (verifying.value || !person || person.status !== 'unpaid' || person.guestId !== guestId.value || !paymentToken.value) return
   receiptError.value = ''
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-    receiptError.value = 'Choose a JPEG, PNG, or WebP receipt image.'
-    return
-  }
   verifying.value = true
   try {
     const compressed = await compressReceiptPhoto(file).catch(() => null)
@@ -88,7 +84,7 @@ async function verifyReceipt(file: File) {
       return
     }
     const body = new FormData()
-    body.set('image', compressed, 'transfer.webp')
+    body.set('image', compressed, compressed.type === 'image/webp' ? 'transfer.webp' : 'transfer.jpg')
     const result = await $fetch(`/api/rooms/${props.slug}/verify-slip`, {
       method: 'POST', body, headers: { 'x-guest-id': person.guestId, authorization: `Bearer ${paymentToken.value}` },
     })
@@ -190,7 +186,7 @@ function saveQr() {
             <div v-if="share.guestId === guestId && paymentToken" class="grid gap-2">
               <label class="grid gap-2 rounded-lg border border-dashed p-3 text-sm font-semibold" @dragover.prevent @drop.prevent="($event.dataTransfer?.files[0] && verifyReceipt($event.dataTransfer.files[0]))">
                 Upload Receipt to Auto-Verify
-                <input type="file" accept="image/jpeg,image/png,image/webp" class="w-full text-sm" :disabled="verifying" aria-describedby="slip-help slip-error" @change="pickReceipt">
+                <input type="file" :accept="receiptPhotoTypes" class="w-full text-sm" :disabled="verifying" aria-describedby="slip-help slip-error" @change="pickReceipt">
               </label>
               <p id="slip-help" class="text-xs text-muted-foreground">After paying, drop a receipt image here or choose a file. The image is sent to Google Gemini for a receipt check, not to your bank. Don’t pay again if you’ve already transferred.</p>
               <p v-if="verifying" role="status" class="text-sm">Checking transfer receipt…</p>

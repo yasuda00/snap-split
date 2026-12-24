@@ -9,7 +9,9 @@ Nuxt 4 (`nuxt ^4.7.1`, Vue 3.5) + TypeScript, npm. Verify with
 `npm run build`; typecheck with `npx nuxt typecheck`.
 Run the receipt schema, integer-sen split, and mocked receipt API tests with `npm test`.
 Flow 1 scans receipt photos with Gemini Flash; it
-hands off an in-memory Pinia draft to `/review`. The sample needs no providers.
+hands off an in-memory Pinia draft to `/review`. Receipt and transfer-slip
+uploads support iPhone HEIC/HEIF by converting in the browser before upload.
+The sample needs no providers.
 The shared modules are in `shared/schemas/receipt.ts` and `shared/utils/split-math.ts`.
 Stack: Tailwind CSS v4 (`@tailwindcss/vite`) + shadcn-vue (reka-ui,
 `shadcn-nuxt` module, components in `app/components/ui`); Pinia
