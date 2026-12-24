@@ -43,11 +43,15 @@ test('keeps review responsive on a large miss and decodes a pink JPEG', async ({
       requestAnimationFrame(frame)
     }, { capture: true, once: true })
   })
-  const [worker] = await Promise.all([
+  const [worker, diagnostic] = await Promise.all([
     page.waitForEvent('worker'),
+    page.waitForEvent('console', { predicate: message => message.type() === 'error' && message.text().startsWith('[duitnow-qr] decode failed'), timeout: 40_000 }),
     picker.setInputFiles({ name: 'noise.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }),
   ])
   expect(worker.url()).toContain('duitnow-qr.worker')
+  expect(await diagnostic.args()[1]?.jsonValue()).toEqual({
+    reason: 'no-code-found', native: 'unavailable', width: 2048, height: 2048, originalWidth: 2048, originalHeight: 2048,
+  })
   await expect(page.getByText('Could not read a MYR payment code.', { exact: false })).toBeVisible({ timeout: 40000 })
   await expect(page.getByAltText('Uploaded DuitNow QR preview')).toBeVisible()
   await expect(page.locator('body')).toHaveAttribute('data-qr-upload-frames-done', 'true')

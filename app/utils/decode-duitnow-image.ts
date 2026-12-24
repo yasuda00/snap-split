@@ -2,9 +2,11 @@ import jsQR from 'jsqr'
 import { DuitNowEmvSchema } from '../../shared/schemas/room'
 
 type QrImageData = Pick<ImageData, 'data' | 'width' | 'height'>
-function scan({ data, width, height }: QrImageData) {
+function scan({ data, width, height }: QrImageData, onRejected?: () => void) {
   const decoded = jsQR(data, width, height, { inversionAttempts: 'attemptBoth' })?.data
-  return DuitNowEmvSchema.safeParse(decoded).data
+  const payload = DuitNowEmvSchema.safeParse(decoded).data
+  if (decoded !== undefined && !payload) onRejected?.()
+  return payload
 }
 
 function contrastThreshold(histogram: Uint32Array, count: number, sum: number) {
@@ -67,12 +69,12 @@ function enhancePink(image: QrImageData, fraction: number): QrImageData | undefi
   return { data, width, height }
 }
 
-export function decodeDuitNowQrFromImageData(image: QrImageData): string | undefined {
-  const raw = scan(image)
+export function decodeDuitNowQrFromImageData(image: QrImageData, onRejected?: () => void): string | undefined {
+  const raw = scan(image, onRejected)
   if (raw) return raw
   for (const fraction of [1, 0.75, 0.55]) {
     const enhanced = enhancePink(image, fraction)
-    const decoded = enhanced && scan(enhanced)
+    const decoded = enhanced && scan(enhanced, onRejected)
     if (decoded) return decoded
   }
 }

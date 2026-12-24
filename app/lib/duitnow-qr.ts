@@ -22,6 +22,7 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
   if (capped) drawImage(context, image, maxSide, false)
 
   const browser = globalThis as typeof globalThis & { BarcodeDetector?: NativeDetector }
+  let native = 'unavailable'
   if (browser.BarcodeDetector) {
     try {
       const detector = new browser.BarcodeDetector({ formats: ['qr_code'] })
@@ -30,23 +31,42 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
         const payload = DuitNowEmvSchema.safeParse(rawValue).data
         if (payload) return payload
       }
-    } catch { /* Native QR detection is not available on every browser or OS. */ }
+      native = codes.length ? 'payload-rejected' : 'no-code-found'
+    } catch {
+      native = 'detector-error'
+    }
   }
 
   if (!capped) drawImage(context, image, maxSide, false)
   const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+  const logFailure = (reason: string) => console.error('[duitnow-qr] decode failed', {
+    reason, native, width, height, originalWidth: image.naturalWidth, originalHeight: image.naturalHeight,
+  })
+  let workerStage = 'worker-start'
   try {
     const worker = new Worker(new URL('./duitnow-qr.worker.ts', import.meta.url), { type: 'module' })
+    workerStage = 'worker-post'
     try {
       return await new Promise<string | undefined>((resolve) => {
-        worker.onmessage = event => resolve(DuitNowEmvSchema.safeParse(event.data).data)
-        worker.onerror = worker.onmessageerror = () => resolve(undefined)
+        const fail = (reason: string) => {
+          logFailure(reason)
+          resolve(undefined)
+        }
+        worker.onmessage = (event: MessageEvent<{ payload?: string, rejected: boolean }>) => {
+          const payload = DuitNowEmvSchema.safeParse(event.data?.payload).data
+          if (payload) resolve(payload)
+          else fail(event.data?.rejected || event.data?.payload !== undefined ? 'payload-rejected' : 'no-code-found')
+        }
+        worker.onerror = () => fail('worker-error')
+        worker.onmessageerror = () => fail('worker-message-error')
         worker.postMessage({ data, width, height }, [data.buffer])
       })
     } finally {
       worker.terminate()
     }
-  } catch { /* Keep the uploaded preview if the browser cannot start the decoder. */ }
+  } catch {
+    logFailure(workerStage)
+  }
 }
 
 export async function prepareDuitNowQr(file: File) {
@@ -54,15 +74,19 @@ export async function prepareDuitNowQr(file: File) {
     throw new Error('Choose a PNG, JPG, or WebP image.')
   }
   const url = URL.createObjectURL(file)
+  let stage = 'image-decode'
   try {
     const image = new Image()
     image.src = url
     await image.decode()
+    stage = 'canvas-setup'
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d', { alpha: false })
     if (!context) throw new Error('Could not prepare the QR image.')
+    stage = 'scan-setup'
     const payload = await decodeDuitNowQrFromImage(image, context)
 
+    stage = 'preview-compression'
     for (const size of [640, 480, 360, 270]) {
       drawImage(context, image, size, true)
       const dataUrl = canvas.toDataURL('image/webp', 0.85)
@@ -70,6 +94,9 @@ export async function prepareDuitNowQr(file: File) {
       if (dataUrl.length <= maxQrDataUrlLength) return { dataUrl, payload }
     }
     throw new Error('Could not compress the QR image. Try a tightly cropped image of the code.')
+  } catch (error) {
+    console.error('[duitnow-qr] image preparation failed', { stage })
+    throw error
   } finally {
     URL.revokeObjectURL(url)
   }
