@@ -29,15 +29,18 @@ async function reloadRoom() {
   const current = slug.value
   try {
     const updated = await $fetch(`/api/rooms/${current}`)
-    if (revision === readRevision && slug.value === current && updated.status === 'settled') room.value = updated
+    if (revision === readRevision && slug.value === current && updated.status === 'settled') {
+      const previous = room.value
+      room.value = updated
+      if (previous?.status === 'settled') {
+        const unpaid = new Set(previous.shares.filter(person => person.status === 'unpaid').map(person => person.guestId))
+        for (const person of updated.shares) {
+          if (person.status === 'paid' && unpaid.has(person.guestId)) celebratePayment(person)
+        }
+      }
+    }
     return updated.status
   } catch { /* Keep the live view until Neon confirms settlement. */ }
-}
-function paymentSaved(update: { guestId: string, paid: boolean }) {
-  const settled = room.value
-  if (settled?.status !== 'settled') return
-  room.value = { ...settled, shares: settled.shares.map(share => share.guestId === update.guestId ? { ...share, paid: update.paid } : share) }
-  void reloadRoom()
 }
 const profile = shallowRef<GuestProfile>()
 const mounted = ref(false)
@@ -46,18 +49,27 @@ const nudges = shallowRef<ReadonlySet<string>>(new Set())
 const nudgeTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const celebration = ref(0)
 let celebrationTimer: ReturnType<typeof setTimeout> | undefined
-function showEvent(event: TableEvent) {
-  if (event.type === 'PAYMENT_STATUS_CHANGED') {
-    void reloadRoom()
-    return
+function celebratePayment(person: { nickname: string, paymentCents: number | null }) {
+  if (person.paymentCents === null) return
+  toast.success(`💸 ${person.nickname} paid ${formatRinggit(person.paymentCents)}!`)
+  celebration.value++
+  clearTimeout(celebrationTimer)
+  celebrationTimer = setTimeout(() => { celebration.value = 0 }, 1100)
+}
+function receiptVerified(guestId: string, paymentRefTail: string | null) {
+  if (room.value?.status !== 'settled') return
+  const person = room.value.shares.find(share => share.guestId === guestId)
+  if (!person || person.status === 'paid') return
+  room.value = {
+    ...room.value,
+    shares: room.value.shares.map(share => share === person ? { ...share, status: 'paid' as const, paymentRefTail } : share),
   }
-  if (event.type === 'FRIEND_PAID') {
+  celebratePayment(person)
+  void reloadRoom()
+}
+function showEvent(event: TableEvent) {
+  if (event.type === 'PAYMENT_STATUS_CHANGED' || event.type === 'FRIEND_PAID') {
     void reloadRoom()
-    if (typeof event.nickname !== 'string' || !Number.isSafeInteger(event.amountCents) || event.amountCents < 0) return
-    toast.success(`💸 ${event.nickname} paid ${formatRinggit(event.amountCents)}!`)
-    celebration.value++
-    clearTimeout(celebrationTimer)
-    celebrationTimer = setTimeout(() => { celebration.value = 0 }, 1100)
     return
   }
   const dish = room.value?.items.find(item => item.id === event.itemId)
@@ -187,7 +199,7 @@ async function inviteFriends() {
         <p class="review-status mt-2">Room code: <strong>{{ slug }}</strong></p>
         <p class="paper-total mt-4"><strong>Room total</strong><strong>{{ total }}</strong></p>
       </section>
-      <SplitSettlement v-if="room?.status === 'settled'" :slug="slug" :room-url="roomUrl" :room="room" @activity="activity = $event" @paid="paymentSaved" />
+      <SplitSettlement v-if="room?.status === 'settled'" :slug="slug" :room-url="roomUrl" :room="room" @activity="activity = $event" @verified="receiptVerified" @reload="reloadRoom" />
       <ClientOnly v-else-if="room?.status === 'open'">
         <SplitGuestDrawer v-if="mounted && !profile" @join="join" />
         <LazySplitRoomLive :slug="slug" :receipt="room" :profile="profile" :room="liveRoom" :connected="status === 'connected'" :checking-phase="checkingPhase"

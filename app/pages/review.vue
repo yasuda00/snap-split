@@ -2,8 +2,8 @@
 import { ArrowLeft, Plus, ReceiptText, Trash2 } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
-import { compressDuitNowQr } from '~/lib/duitnow-qr'
-import { CreateRoomSchema, currencies, maxRoomItems, roomTotalCents, type Currency } from '#shared/schemas/room'
+import { prepareDuitNowQr } from '~/lib/duitnow-qr'
+import { CreateRoomSchema, DuitNowEmvSchema, DuitNowIdSchema, currencies, maxQrDataUrlLength, maxRoomItems, roomTotalCents, type Currency } from '#shared/schemas/room'
 
 useSeoMeta({ title: 'Review receipt — SnapSplit' })
 const store = useReceiptStore()
@@ -13,6 +13,10 @@ const items = ref((receipt.value?.items ?? []).map(({ id, name, qty, priceCents 
   id, name, qty, price: (priceCents / 100).toFixed(2),
 })))
 const qr = ref<string>()
+const emv = ref<string>()
+const duitnowId = ref('')
+const rememberQr = ref(false)
+const vaultKey = 'snap_host_payment_vault'
 const compressing = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -37,11 +41,38 @@ const payload = computed(() => receipt.value && ({
   discountCents: receipt.value.discountCents,
   currency: currency.value,
   duitnowQrDataUrl: qr.value,
+  duitnowEmvPayload: emv.value,
+  duitnowIdLabel: duitnowId.value.trim() || undefined,
   items: items.value.map(({ id, name, qty, price }) => ({
     id, name, qty, priceCents: /^\d+(?:\.\d{1,2})?$/.test(String(price)) ? Math.round(Number(price) * 100) : NaN,
   })),
 }))
 const total = computed(() => payload.value ? roomTotalCents(payload.value) : NaN)
+
+onMounted(() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(vaultKey) ?? 'null')
+    if (!saved || typeof saved.duitnowQrDataUrl !== 'string' || saved.duitnowQrDataUrl.length > maxQrDataUrlLength
+      || !/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]{15,}={0,2}$/.test(saved.duitnowQrDataUrl)) return
+    qr.value = saved.duitnowQrDataUrl
+    emv.value = DuitNowEmvSchema.safeParse(saved.duitnowEmvPayload).data
+    duitnowId.value = DuitNowIdSchema.safeParse(saved.duitnowIdLabel).data ?? ''
+    rememberQr.value = true
+  } catch { /* Device storage is optional. */ }
+})
+
+watch([qr, emv, duitnowId, rememberQr], () => {
+  if (!import.meta.client) return
+  try {
+    if (rememberQr.value && qr.value) {
+      localStorage.setItem(vaultKey, JSON.stringify({
+        duitnowQrDataUrl: qr.value, duitnowEmvPayload: emv.value ?? null, duitnowIdLabel: duitnowId.value.trim() || null,
+      }))
+    } else localStorage.removeItem(vaultKey)
+  } catch {
+    if (rememberQr.value) qrError.value = 'This browser could not remember the QR.'
+  }
+})
 
 function addItem() {
   items.value.push({ id: crypto.randomUUID(), name: '', qty: 1, price: '' })
@@ -55,7 +86,11 @@ async function uploadQr(event: Event) {
   qrError.value = ''
   compressing.value = true
   try {
-    qr.value = await compressDuitNowQr(file)
+    const prepared = await prepareDuitNowQr(file)
+    qr.value = prepared.dataUrl
+    emv.value = prepared.payload
+    duitnowId.value = ''
+    if (!emv.value) qrError.value = 'Could not read a MYR payment code. Guests will see the original image without an auto-filled amount.'
   } catch {
     qrError.value = 'Could not prepare the QR image. Try a tightly cropped PNG, JPG, or WebP.'
   } finally {
@@ -147,8 +182,16 @@ async function createRoom() {
               <p v-if="qrError" role="alert" class="review-warning text-sm">{{ qrError }}</p>
               <div v-if="qr" class="flex flex-wrap items-start gap-3">
                 <img :src="qr" alt="Uploaded DuitNow QR preview" class="max-h-40 max-w-40 bg-white object-contain" />
-                <Button type="button" variant="outline" :disabled="compressing" @click="qr = undefined; qrError = ''">Remove QR</Button>
+                <Button type="button" variant="outline" :disabled="compressing" @click="qr = undefined; emv = undefined; duitnowId = ''; rememberQr = false; qrError = ''">Remove QR</Button>
               </div>
+              <label v-if="qr" class="grid gap-1 text-sm font-medium">
+                DuitNow ID (optional, shared with anyone who has the settled room link)
+                <Input v-model="duitnowId" maxlength="80" autocomplete="off" placeholder="Enter your DuitNow ID" />
+              </label>
+              <label v-if="qr" class="flex min-h-10 items-center gap-2 text-sm">
+                <input v-model="rememberQr" type="checkbox" class="size-4 accent-primary">
+                Remember my DuitNow QR on this phone
+              </label>
             </div>
           </fieldset>
           <p v-if="error" role="alert" class="review-warning mt-3 text-sm">{{ error }}</p>

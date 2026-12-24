@@ -5,6 +5,15 @@ export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
   devtools: { enabled: true },
 
+  $env: {
+    slipTest: {
+      buildDir: '.nuxt/slip-test',
+      devtools: { enabled: false },
+      routeRules: { '/split/e2e-makan': { redirect: '/split/e2emkn' } },
+      serverHandlers: [{ route: '/api/e2e/reset-slip', method: 'post', handler: './tests/e2e/reset-slip.ts' }],
+    },
+  },
+
   modules: ['shadcn-nuxt', '@pinia/nuxt'],
 
   shadcn: {

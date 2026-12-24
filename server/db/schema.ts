@@ -3,6 +3,7 @@ import { bigint, boolean, check, integer, jsonb, pgEnum, pgTable, primaryKey, te
 import type { SettlementLine } from '../../shared/schemas/settlement'
 
 export const roomStatus = pgEnum('room_status', ['open', 'settled'])
+export const paymentStatus = pgEnum('payment_status', ['unpaid', 'paid'])
 
 export const rooms = pgTable('rooms', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -15,6 +16,8 @@ export const rooms = pgTable('rooms', {
   roundingCents: integer('rounding_cents').notNull(),
   grandTotalCents: integer('grand_total_cents').notNull(),
   duitnowQrDataUrl: text('duitnow_qr_data_url'),
+  duitnowEmvPayload: text('duitnow_emv_payload'),
+  duitnowIdLabel: text('duitnow_id_label'),
   hostTokenHash: varchar('host_token_hash', { length: 64 }).notNull(),
   status: roomStatus('status').notNull().default('open'),
   claimsBackup: jsonb('claims_backup').$type<Record<string, string[]>>(),
@@ -39,7 +42,10 @@ export const participantShares = pgTable('participant_shares', {
   nickname: text('nickname').notNull().default('Guest'),
   lines: jsonb('lines').$type<SettlementLine[]>().notNull().default([]),
   paymentCents: bigint('payment_cents', { mode: 'number' }),
-  paid: boolean('paid').notNull().default(false),
+  paid: boolean('paid').notNull().default(false), // Legacy self-report; never treated as verified.
+  status: paymentStatus('status').notNull().default('unpaid'),
+  paymentRefTail: varchar('payment_ref_tail', { length: 4 }),
+  paymentRefHash: varchar('payment_ref_hash', { length: 64 }).unique(),
 }, table => [primaryKey({ columns: [table.roomId, table.guestId] })])
 
 export const roomGuests = pgTable('room_guests', {

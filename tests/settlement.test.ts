@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto'
 import { createApp, createRouter, toWebHandler } from 'h3'
 import { beforeEach, expect, test, vi } from 'vitest'
 import settle from '../server/api/rooms/[slug]/settle.post'
-import paid from '../server/api/rooms/[slug]/paid.patch'
 
 const provider = vi.fn<typeof fetch>()
 const app = createApp({ onError: () => {} })
-app.use(createRouter().post('/api/rooms/:slug/settle', settle).patch('/api/rooms/:slug/paid', paid))
+app.use(createRouter().post('/api/rooms/:slug/settle', settle))
 const handle = toWebHandler(app)
 const host = 'fixture-host'
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -41,7 +40,7 @@ function query(index: number) {
 }
 
 beforeEach(() => {
-  vi.stubEnv('DATABASE_URL', 'postgresql://fixture:fixture@fixture.invalid/neondb')
+  vi.stubEnv('DATABASE_URL', 'postgresql://fixture:***@fixture.invalid/neondb')
   vi.stubGlobal('fetch', provider)
   vi.stubGlobal('useRuntimeConfig', () => ({ liveblocksSecretKey: '' }))
   provider.mockReset().mockRejectedValue(new Error('Unexpected provider request'))
@@ -94,34 +93,7 @@ test('foreign room saves an MYR conversion and does not settle when the rate is 
   expect(provider).toHaveBeenCalledTimes(7)
 })
 
-test('a participant can mark and unmark paid using only their own token', async () => {
-  provider.mockResolvedValueOnce(rows([roomId, 'settled'])).mockResolvedValueOnce(rows()).mockResolvedValueOnce(rows())
-  expect((await request('PATCH', 'paid', { guestId: mel, paymentToken: token, paid: true })).status).toBe(403)
-  expect(query(1).params).toEqual(['true', roomId, mel, roomId, mel, hash(token), 'true'])
-  for (const value of [true, false]) {
-    provider.mockResolvedValueOnce(rows([roomId, 'settled']))
-    provider.mockResolvedValueOnce(Response.json({ fields: [25, 16, 25, 20].map(dataTypeID => ({ dataTypeID })), rows: [[lin, value ? 't' : 'f', 'Lin', '759']], rowCount: 1 }))
-    const res = await request('PATCH', 'paid', { guestId: lin, paymentToken: token, paid: value })
-    expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ guestId: lin, paid: value })
-  }
-})
-
-test('a newly saved payment broadcasts the saved amount once, and a delivery failure does not undo payment', async () => {
-  vi.stubGlobal('useRuntimeConfig', () => ({ liveblocksSecretKey: 'sk_test_fixture' }))
-  const payload = { guestId: lin, paymentToken: token, paid: true, nickname: 'Fake', amountCents: 1 }
-  const paidRow = (details: boolean) => Response.json({
-    fields: (details ? [25, 16, 25, 20] : [25, 16]).map(dataTypeID => ({ dataTypeID })),
-    rows: [details ? [lin, 't', 'Lin', '759'] : [lin, 't']], rowCount: 1,
-  })
-  provider.mockResolvedValueOnce(rows([roomId, 'settled'])).mockResolvedValueOnce(paidRow(true))
-    .mockRejectedValueOnce(new Error('Liveblocks unavailable'))
-  const result = await request('PATCH', 'paid', payload)
-  expect(await result.json()).toEqual({ guestId: lin, paid: true })
-  expect(String(provider.mock.calls[2]?.[0])).toContain('/broadcast-event')
-  expect(query(2)).toEqual({ type: 'FRIEND_PAID', nickname: 'Lin', amountCents: 759 })
-
-  provider.mockResolvedValueOnce(rows([roomId, 'settled'])).mockResolvedValueOnce(rows()).mockResolvedValueOnce(paidRow(false))
-  expect(await (await request('PATCH', 'paid', payload)).json()).toEqual({ guestId: lin, paid: true })
-  expect(provider).toHaveBeenCalledTimes(6)
+test('manual payment updates no longer reach the database', async () => {
+  expect((await request('PATCH', 'paid', { guestId: lin, paymentToken: token, paid: true })).status).toBe(404)
+  expect(provider).not.toHaveBeenCalled()
 })
