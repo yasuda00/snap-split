@@ -24,10 +24,10 @@ beforeEach(() => {
   fetchFixture.mockReset().mockRejectedValue(new Error('Unexpected provider request'))
 })
 
-function authorize(cookie?: string) {
+function authorize(cookie?: string, phase?: 'settled') {
   return handle(new Request('https://localhost/api/liveblocks-auth', {
     method: 'POST', headers: { 'content-type': 'application/json', ...(cookie && { cookie }) },
-    body: JSON.stringify({ roomSlug: slug, ...profile, paymentToken, isHost: true }),
+    body: JSON.stringify({ roomSlug: slug, ...profile, paymentToken, isHost: true, phase }),
   }))
 }
 
@@ -55,7 +55,7 @@ test('a mismatched guest credential cannot overwrite the binding or authorize Li
   expect(fetchFixture).toHaveBeenCalledTimes(2)
 })
 
-test('settled room loads payment details and rejects new Liveblocks sessions', async () => {
+test('settled room loads payment details and rejects claim-writing sessions', async () => {
   fetchFixture.mockResolvedValueOnce(neonRows(['room-id', 'Cafe', 'MYR', 1212, 15, 0, 0, -3, 'settled', 'data:image/webp;base64,fixture']))
   fetchFixture.mockResolvedValueOnce(neonRows(['dish-id', 'Tea', 1200]))
   fetchFixture.mockResolvedValueOnce(neonRows())
@@ -65,6 +65,19 @@ test('settled room loads payment details and rejects new Liveblocks sessions', a
   fetchFixture.mockResolvedValueOnce(neonRows(['hash', 'settled']))
   expect((await authorize()).status).toBe(409)
   expect(fetchFixture).toHaveBeenCalledTimes(4)
+})
+
+test('settled room grants presence but not Storage writes only to returning guests', async () => {
+  fetchFixture.mockResolvedValueOnce(neonRows(['hash', 'settled', 'room-id']))
+  fetchFixture.mockResolvedValueOnce(neonRows())
+  expect((await authorize(undefined, 'settled')).status).toBe(403)
+  fetchFixture.mockResolvedValueOnce(neonRows(['hash', 'settled', 'room-id']))
+  fetchFixture.mockResolvedValueOnce(neonRows([profile.guestId]))
+  fetchFixture.mockResolvedValueOnce(Response.json({ token: 'fixture-token' }))
+  expect((await authorize(undefined, 'settled')).status).toBe(200)
+  expect(JSON.parse(String(fetchFixture.mock.calls[4]?.[1]?.body)).permissions).toEqual({
+    [`split:${slug}`]: ['*:read', 'room:presence:write'],
+  })
 })
 
 test('unknown room does not authorize or look up items', async () => {

@@ -25,7 +25,16 @@ atomic batch. Flows 3–4 load the receipt in `/split/[slug]` and use
 Liveblocks Storage for shared claims; set `NUXT_LIVEBLOCKS_SECRET_KEY`
 server-side. Guest profiles stay in browser storage and the host role comes
 from the room's creation cookie. Flow 5 saves the server-calculated split in
-Postgres; settled links bypass Liveblocks and let diners self-report payment.
+Postgres; settled links load without Liveblocks, and returning participants
+can connect for payment presence and celebrations without writing Storage.
+Apply `0002_liveblocks_claim_backup.sql` before deploying this build, even
+if backups are disabled: room creation uses the updated schema. Enable idle
+claim backups by registering `/api/webhooks/liveblocks` for `storageUpdated`
+and `userLeft` and setting `LIVEBLOCKS_WEBHOOK_SECRET`.
+Deploy the per-guest claim format between active tables: everyone at an open
+table must reload before tapping or settling. Older tabs cannot read new taps.
+The saved settlement is authoritative: outstanding open-room tokens are not
+revoked by settlement and queued offline taps may miss the final snapshot.
 Room links can be shared by table QR, native share or clipboard, and WhatsApp;
 server-rendered OpenGraph tags summarize the receipt for chat previews.
 The schema is in `server/db/schema.ts`, with generated SQL in

@@ -11,7 +11,9 @@ export default defineEventHandler(async (event) => {
   if (!slug || !/^[a-z0-9]{6}$/.test(slug)) throw createError({ statusCode: 404 })
 
   const db = getDb()
-  const [room] = await db.select().from(rooms).where(eq(rooms.slug, slug)).limit(1)
+  const { id, currency, taxCents, serviceChargeCents, discountCents, roundingCents, grandTotalCents, hostTokenHash, status } = rooms
+  const [room] = await db.select({ id, currency, taxCents, serviceChargeCents, discountCents, roundingCents, grandTotalCents, hostTokenHash, status })
+    .from(rooms).where(eq(rooms.slug, slug)).limit(1)
   if (!room) throw createError({ statusCode: 404 })
   if (!isRoomHost(event, slug, room.hostTokenHash)) throw createError({ statusCode: 403, statusMessage: 'Only the host can settle the bill' })
   if (room.status === 'settled') return { status: 'settled' as const }

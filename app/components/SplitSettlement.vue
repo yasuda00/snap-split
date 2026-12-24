@@ -5,19 +5,25 @@ import { formatRinggit } from '~/lib/receipt-money'
 import { guestPaymentToken, savedGuestProfile } from '~/lib/split-guest'
 import type { ParticipantShare } from '#shared/schemas/receipt'
 import type { SettlementLine } from '#shared/schemas/settlement'
+import type { Presence } from '~/composables/useLiveblocksRoom'
 
 type Share = ParticipantShare & { nickname: string, lines: SettlementLine[], paymentCents: number | null, paid: boolean }
 const props = defineProps<{ slug: string, roomUrl: string, room: { currency: string, duitnowQrDataUrl: string | null, shares: Share[] } }>()
+const emit = defineEmits<{ activity: [activity: Presence['activity']], paid: [update: { guestId: string, paid: boolean }] }>()
 const guestId = ref<string>()
 const selected = ref<string>()
 const open = ref(false)
 const busy = ref(false)
 const notice = ref('')
-const paidOverrides = ref<Record<string, boolean>>({})
-const shares = computed(() => props.room.shares.map(share => ({ ...share, paid: paidOverrides.value[share.guestId] ?? share.paid })))
+const shares = computed(() => props.room.shares)
 const share = computed(() => shares.value.find(person => person.guestId === selected.value))
 const paymentToken = computed(() => guestId.value && guestPaymentToken(props.slug, guestId.value))
 const canMarkPaid = computed(() => share.value?.guestId === guestId.value && !!paymentToken.value)
+watchEffect(() => {
+  const own = shares.value.find(person => person.guestId === guestId.value)
+  const viewingQr = open.value && props.room.duitnowQrDataUrl && (share.value?.paymentCents ?? 0) > 0
+  emit('activity', own?.paid ? 'paid' : viewingQr ? 'viewing_qr' : 'claiming')
+})
 const formatter = computed(() => new Intl.NumberFormat('en-MY', {
   style: 'currency', currency: props.room.currency, minimumFractionDigits: 2, maximumFractionDigits: 2,
 }))
@@ -59,7 +65,7 @@ async function togglePaid() {
     const updated = await $fetch(`/api/rooms/${props.slug}/paid`, {
       method: 'PATCH', body: { guestId: person.guestId, paymentToken: token, paid: !person.paid },
     })
-    paidOverrides.value[updated.guestId] = updated.paid
+    emit('paid', updated)
   } catch { notice.value = 'Could not update payment status. Try again.' }
   finally { busy.value = false }
 }

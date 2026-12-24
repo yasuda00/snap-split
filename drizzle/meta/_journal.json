@@ -15,6 +15,13 @@
       "when": 1798107791581,
       "tag": "0001_flow_5_settlement",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798115578052,
+      "tag": "0002_liveblocks_claim_backup",
+      "breakpoints": true
     }
   ]
 }

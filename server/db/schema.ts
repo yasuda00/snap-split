@@ -17,6 +17,8 @@ export const rooms = pgTable('rooms', {
   duitnowQrDataUrl: text('duitnow_qr_data_url'),
   hostTokenHash: varchar('host_token_hash', { length: 64 }).notNull(),
   status: roomStatus('status').notNull().default('open'),
+  claimsBackup: jsonb('claims_backup').$type<Record<string, string[]>>(),
+  claimsBackedUpAt: timestamp('claims_backed_up_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, table => [check('rooms_slug_format', sql`${table.slug} ~ '^[a-z0-9]{6}$'`)])
 
