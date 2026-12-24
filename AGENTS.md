@@ -5,12 +5,35 @@ Guidelines for AI coding agents working in this repository.
 ## Project
 
 **snap-split** — https://github.com/yasuda00/snap-split, branch `main`.
-Nuxt 4 (`nuxt ^4.7.1`, Vue 3.5) scaffold, npm. Verify with `npm run build`.
+Nuxt 4 (`nuxt ^4.7.1`, Vue 3.5) + TypeScript, npm. Verify with
+`npm run build`; typecheck with `npx nuxt typecheck`.
+Run the receipt schema, integer-sen split, and mocked receipt API tests with `npm test`.
+Flow 1 scans receipt photos with Gemini Flash and an Upstash Redis quota; it
+hands off an in-memory Pinia draft to `/review`. The sample needs no providers.
+The shared modules are in `shared/schemas/receipt.ts` and `shared/utils/split-math.ts`.
+Stack: Tailwind CSS v4 (`@tailwindcss/vite`) + shadcn-vue (reka-ui,
+`shadcn-nuxt` module, components in `app/components/ui`); Pinia
+(`@pinia/nuxt`) for client state; TanStack Query
+(`app/plugins/vue-query.ts` — client plugin, no Nuxt module exists);
+Zod for schema validation; Drizzle ORM over `drizzle-orm/neon-http`.
+Database: Neon Postgres project **snapandsplit** (`super-thunder-00297966`,
+region `aws-ap-southeast-1`), connected via `DATABASE_URL` in `.env`
+(gitignored; copy shape from `.env.example`). Server-side access through
+`server/db/index.ts` (exports `getDb()` via `neon-http`). Flow 2 reviews
+and edits receipt drafts, then creates a room and its expanded items in an
+atomic batch. Flows 3–4 load the receipt in `/split/[slug]` and use
+Liveblocks Storage for shared claims; set `NUXT_LIVEBLOCKS_SECRET_KEY`
+server-side. Guest profiles stay in browser storage and the host role comes
+from the room's creation cookie. Flow 5 saves the server-calculated split in
+Postgres; settled links bypass Liveblocks and let diners self-report payment.
+The schema is in `server/db/schema.ts`, with generated SQL in
+`drizzle/`. `npm run db:check` verifies connectivity; `/api/health` is the
+live smoke route.
 Do not invent a tech stack or feature list; update this section as features land.
 
 ## MCP servers for this project
 
-Two MCP servers are configured and connected:
+Five MCP servers are configured and connected:
 
 ### context7 (HTTP) — up-to-date library docs
 
@@ -27,13 +50,47 @@ usage examples, audit checklist, project registries.
 - Registry arguments are **@namespaces** (e.g. `@shadcn`), not bare names —
   `"shadcn-vue"` is rejected as an invalid namespace.
 - Project-scoped tools (`get_project_registries`, listing, add commands)
-  require a `components.json` in the repo. This repo has none yet; when
-  the frontend is created, run `npx shadcn-vue@latest init` first.
+  use the existing root `components.json`.
 - After generating new components/code, run the audit-checklist tool.
 
 When adding UI components, prefer these registry tools (search → view →
 add command) over hand-writing components or copying from random web
 sources.
+
+### liveblocks (HTTP) — collaborative rooms/threads/storage inspection
+
+Hosted at `https://mcp.liveblocks.io/mcp`, OAuth-signed-in, read-mostly.
+Tools (15): get rooms, room, threads, thread (with participants and
+subscriptions), comments, inbox notifications, notification settings,
+active users, storage documents, Yjs documents.
+
+- Use to inspect live collaboration state (rooms, threads, comments)
+  instead of guessing from the REST API.
+- Read-only tools; app code still uses the Liveblocks SDK with project
+  keys from the dashboard (never committed).
+
+### upstash (HTTP) — Upstash resources (Redis, QStash, Vector, Search, Blob)
+
+Hosted at `https://mcp.upstash.com/mcp`, OAuth-signed-in. Tools (82)
+covering Redis (list/create/manage databases, run commands, insights),
+QStash (schedules, publishing, DLQ), Vector, Search, Blob buckets, Box,
+and resource listing.
+
+- `mcp__upstash__list_resources` lists what exists in the account.
+- Also serves Upstash SDK skills via `skill://upstash/...` resources —
+  read them before writing Redis/QStash/Vector/Search/Blob code instead
+  of guessing the SDK API.
+
+### neon (hosted connector) — Neon Postgres projects/branches/databases
+
+Connected via the hosted `neon_mcp` connector (OAuth). Tools cover
+listing projects, branches, and databases per branch, plus project/branch
+management. `branch_id` args are ids (`br-...`), not names — resolve with
+`list_branches` first.
+
+- The app's Neon project is **snapandsplit** (id `super-thunder-00297966`,
+  Postgres 18, region `aws-ap-southeast-1`), same org as `cms-app`.
+- Connection strings come from the Neon console — never commit them.
 
 ## Environment
 

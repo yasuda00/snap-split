@@ -1,0 +1,47 @@
+import { sql } from 'drizzle-orm'
+import { bigint, boolean, check, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from 'drizzle-orm/pg-core'
+import type { SettlementLine } from '../../shared/schemas/settlement'
+
+export const roomStatus = pgEnum('room_status', ['open', 'settled'])
+
+export const rooms = pgTable('rooms', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  slug: varchar('slug', { length: 6 }).notNull().unique(),
+  merchantName: text('merchant_name'),
+  currency: varchar('currency', { length: 3 }).notNull(),
+  taxCents: integer('tax_cents').notNull(),
+  serviceChargeCents: integer('service_charge_cents').notNull(),
+  discountCents: integer('discount_cents').notNull(),
+  roundingCents: integer('rounding_cents').notNull(),
+  grandTotalCents: integer('grand_total_cents').notNull(),
+  duitnowQrDataUrl: text('duitnow_qr_data_url'),
+  hostTokenHash: varchar('host_token_hash', { length: 64 }).notNull(),
+  status: roomStatus('status').notNull().default('open'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [check('rooms_slug_format', sql`${table.slug} ~ '^[a-z0-9]{6}$'`)])
+
+export const roomItems = pgTable('room_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  roomId: uuid('room_id').notNull().references(() => rooms.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  priceCents: integer('price_cents').notNull(),
+  sortOrder: integer('sort_order').notNull(),
+}, table => [unique().on(table.roomId, table.sortOrder)])
+
+export const participantShares = pgTable('participant_shares', {
+  roomId: uuid('room_id').notNull().references(() => rooms.id, { onDelete: 'cascade' }),
+  guestId: text('guest_id').notNull(),
+  subtotalCents: bigint('subtotal_cents', { mode: 'number' }).notNull(),
+  extraCents: bigint('extra_cents', { mode: 'number' }).notNull(),
+  totalCents: bigint('total_cents', { mode: 'number' }).notNull(),
+  nickname: text('nickname').notNull().default('Guest'),
+  lines: jsonb('lines').$type<SettlementLine[]>().notNull().default([]),
+  paymentCents: bigint('payment_cents', { mode: 'number' }),
+  paid: boolean('paid').notNull().default(false),
+}, table => [primaryKey({ columns: [table.roomId, table.guestId] })])
+
+export const roomGuests = pgTable('room_guests', {
+  roomId: uuid('room_id').notNull().references(() => rooms.id, { onDelete: 'cascade' }),
+  guestId: text('guest_id').notNull(),
+  paymentTokenHash: varchar('payment_token_hash', { length: 64 }).notNull(),
+}, table => [primaryKey({ columns: [table.roomId, table.guestId] })])

@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798105172375,
+      "tag": "0000_flow_2_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798107791581,
+      "tag": "0001_flow_5_settlement",
+      "breakpoints": true
+    }
+  ]
+}

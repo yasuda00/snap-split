@@ -1,0 +1,14 @@
+{
+  "merchantName": "Pelita Nasi Kandar",
+  "items": [
+    { "id": "rice", "name": "Nasi Putih", "qty": 2, "priceCents": 500 },
+    { "id": "chicken", "name": "Ayam Goreng", "qty": 2, "priceCents": 1800 },
+    { "id": "okra", "name": "Bendi", "qty": 1, "priceCents": 300 },
+    { "id": "tea", "name": "Teh Ais", "qty": 2, "priceCents": 640 }
+  ],
+  "taxCents": 194,
+  "serviceChargeCents": 0,
+  "roundingCents": 1,
+  "discountCents": 0,
+  "grandTotalCents": 3435
+}

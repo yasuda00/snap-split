@@ -7,11 +7,42 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "test": "vitest run",
+    "db:check": "node --env-file=.env --experimental-strip-types -e \"import('./server/db/index.ts').then(async m => { const r = await m.getDb().execute('select 1 as ok'); console.log('db ok:', r.rows[0].ok); }).catch(() => { console.error('Database connectivity check failed'); process.exitCode = 1 })\""
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
+    "@liveblocks/client": "^3.25.4",
+    "@liveblocks/node": "^3.25.4",
+    "@lucide/vue": "^1.96.0",
+    "@neondatabase/serverless": "^1.2.2",
+    "@pinia/nuxt": "^1.0.4",
+    "@tanstack/vue-query": "^5.108.9",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
+    "@vueuse/core": "^15.1.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "drizzle-orm": "^0.45.4",
+    "h3": "^1.15.11",
     "nuxt": "^4.7.1",
+    "pinia": "^4.1.1",
+    "reka-ui": "^2.12.0",
+    "shadcn-nuxt": "^2.9.0",
     "vue": "^3.5.46",
-    "vue-router": "^5.5.3"
+    "vue-router": "^5.5.3",
+    "vue-sonner": "^2.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
   }
 }
