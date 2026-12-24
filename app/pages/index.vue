@@ -43,10 +43,8 @@ async function scanPhoto(event: Event) {
     store.draft = await $fetch<ReceiptParseResult>('/api/receipt/parse', { method: 'POST', body, retry: 0 })
     await navigateTo('/review')
   } catch (error) {
-    const failure = error as { statusCode?: number, data?: { data?: { code?: string } } }
-    if (failure.statusCode === 429 || failure.data?.data?.code === 'RECEIPT_RATE_LIMITED') {
-      message.value = 'Scan limit reached. Try the Sample Mamak Receipt or come back later.'
-    } else if (failure.statusCode === 503) {
+    const failure = error as { statusCode?: number }
+    if (failure.statusCode === 503) {
       message.value = 'Photo scanning is unavailable right now. You can still try the Sample Mamak Receipt.'
     } else if (failure.statusCode === 413) {
       message.value = 'This photo is too large. Try a smaller photo or use the sample receipt.'

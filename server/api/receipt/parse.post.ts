@@ -1,8 +1,5 @@
-import { isIP } from 'node:net'
 import { GoogleGenAI } from '@google/genai'
-import { Ratelimit } from '@upstash/ratelimit'
-import { Redis } from '@upstash/redis'
-import { createError, defineEventHandler, getRequestIP, setResponseHeader } from 'h3'
+import { createError, defineEventHandler, setResponseHeader } from 'h3'
 import { z } from 'zod'
 import { ParsedReceiptSchema } from '../../../shared/schemas/receipt'
 import { receiptChecksumMatches } from '../../../shared/utils/receipt-checksum'
@@ -28,30 +25,8 @@ function unavailable() {
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'no-store')
   const config = useRuntimeConfig(event)
-  if (!config.upstashRedisRestUrl || !config.upstashRedisRestToken || !config.geminiApiKey || !config.geminiModel) {
+  if (!config.geminiApiKey || !config.geminiModel) {
     throw unavailable()
-  }
-
-  // Forwarded IPs are used only behind an ingress that replaces X-Forwarded-For.
-  const address = getRequestIP(event, { xForwardedFor: config.receiptTrustProxy === true })
-  const ip = address && isIP(address) ? address.replace(/^::ffff:(?=\d)/i, '') : 'unknown'
-  const quota = await (async () => {
-    try {
-      const ratelimit = new Ratelimit({
-        redis: new Redis({ url: config.upstashRedisRestUrl, token: config.upstashRedisRestToken }),
-        limiter: Ratelimit.slidingWindow(5, '1 h'),
-        prefix: 'snapsplit:receipt-parse',
-        ephemeralCache: false,
-      })
-      return await ratelimit.limit(ip)
-    } catch {
-      throw unavailable()
-    }
-  })()
-  if (quota.reason === 'timeout') throw unavailable()
-  if (!quota.success) {
-    setResponseHeader(event, 'Retry-After', Math.max(1, Math.ceil((quota.reset - Date.now()) / 1000)))
-    throw createError({ statusCode: 429, statusMessage: 'Scan limit reached. Try the Sample Receipt.', data: { code: 'RECEIPT_RATE_LIMITED' } })
   }
 
   const inlineData = await readReceiptImage(event)

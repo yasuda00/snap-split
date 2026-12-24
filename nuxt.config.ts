@@ -27,9 +27,6 @@ export default defineNuxtConfig({
     liveblocksSecretKey: '',
     geminiApiKey: '',
     geminiModel: 'gemini-3.6-flash',
-    upstashRedisRestUrl: '',
-    upstashRedisRestToken: '',
-    receiptTrustProxy: false,
   },
 
   css: ['~/assets/css/tailwind.css'],

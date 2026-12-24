@@ -18,8 +18,6 @@ export default defineConfig({
       NUXT_LIVEBLOCKS_SECRET_KEY: 'sk_fixture',
       NUXT_GEMINI_API_KEY: 'fixture',
       NUXT_GEMINI_MODEL: 'gemini-fixture',
-      NUXT_UPSTASH_REDIS_REST_URL: 'https://redis.fixture.invalid',
-      NUXT_UPSTASH_REDIS_REST_TOKEN: 'fixture',
       GOOGLE_GENAI_USE_VERTEXAI: 'false',
     },
   },

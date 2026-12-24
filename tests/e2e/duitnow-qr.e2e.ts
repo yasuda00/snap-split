@@ -15,7 +15,8 @@ test('keeps review responsive on a large miss and decodes a pink JPEG', async ({
 
   const png = await page.evaluate(() => {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 2048
+    canvas.width = 2304
+    canvas.height = 2048
     const ctx = canvas.getContext('2d')!
     const image = ctx.createImageData(canvas.width, canvas.height)
     let seed = 1
@@ -50,7 +51,7 @@ test('keeps review responsive on a large miss and decodes a pink JPEG', async ({
   ])
   expect(worker.url()).toContain('duitnow-qr.worker')
   expect(await diagnostic.args()[1]?.jsonValue()).toEqual({
-    reason: 'no-code-found', native: 'unavailable', width: 2048, height: 2048, originalWidth: 2048, originalHeight: 2048,
+    reason: 'no-code-found', native: 'unavailable', width: 2304, height: 2048, originalWidth: 2304, originalHeight: 2048,
   })
   await expect(page.getByText('Could not read a MYR payment code.', { exact: false })).toBeVisible({ timeout: 40000 })
   await expect(page.getByAltText('Uploaded DuitNow QR preview')).toBeVisible()

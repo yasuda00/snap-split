@@ -40,9 +40,9 @@ bun run dev
 
 ## Receipt scanning
 
-The Pelita Nasi Kandar sample works without credentials. For photo scanning, set `NUXT_GEMINI_API_KEY`, `NUXT_UPSTASH_REDIS_REST_URL`, and `NUXT_UPSTASH_REDIS_REST_TOKEN` (see `.env.example`). The app sends the compressed photo to Gemini for transcription; it does not save the image. The parsed draft stays in browser memory until reload.
+The Pelita Nasi Kandar sample works without credentials. For photo scanning, set `NUXT_GEMINI_API_KEY` (see `.env.example`). The app sends the compressed photo to Gemini for transcription; it does not save the image. The parsed draft stays in browser memory until reload.
 
-`POST /api/receipt/parse` accepts multipart field `image` or JSON `{ "imageBase64": "…", "mimeType": "image/jpeg" }` (plain base64, JPEG/PNG/WebP, up to 5 MiB). It returns `{ receipt, checksumMatch }`. Scan requests use an Upstash sliding window of five per IP per hour; HTTP 429 includes `data.code: RECEIPT_RATE_LIMITED` and a `Retry-After` header. Only enable `NUXT_RECEIPT_TRUST_PROXY` if your ingress replaces `X-Forwarded-For` with the actual client IP and cannot be bypassed; otherwise the app uses the socket address.
+`POST /api/receipt/parse` accepts multipart field `image` or JSON `{ "imageBase64": "…", "mimeType": "image/jpeg" }` (plain base64, JPEG/PNG/WebP, up to 5 MiB). It returns `{ receipt, checksumMatch }`. SnapSplit does not cap scan frequency; Gemini quotas and billing still apply.
 
 ## Host review and rooms
 
@@ -58,7 +58,7 @@ The settlement drawer compresses the receipt and sends it to Gemini for verifica
 
 Duplicate checking ignores case, spaces, and common punctuation across all rooms. If a bank issues distinct references that differ only in those characters, the second receipt may be rejected as already used. Check the transfer with the host rather than paying again.
 
-Use the Gemini, Upstash and Liveblocks settings above, and ensure `0003_verified_settlement.sql` is applied. Verification has a separate Upstash limit of eight requests per IP per hour.
+Use the Gemini and Liveblocks settings above, and ensure `0003_verified_settlement.sql` is applied.
 
 Run `npm test` for API checks. Run `npx playwright install chromium` once, then `npm run test:e2e` for the two-browser flow with simulated providers and disposable Postgres. `/split/e2e-makan` redirects to the six-character fixture room in test mode only.
 

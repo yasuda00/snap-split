@@ -4,22 +4,17 @@ type NativeDetector = new (options: { formats: string[] }) => {
   detect(source: HTMLImageElement | HTMLCanvasElement): Promise<{ rawValue: string }[]>
 }
 
-function drawImage(context: CanvasRenderingContext2D, image: HTMLImageElement, maxSide: number, smooth: boolean) {
+function drawImage(context: CanvasRenderingContext2D, image: HTMLImageElement, scale = 1) {
   const canvas = context.canvas
-  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight))
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
   canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-  context.imageSmoothingEnabled = smooth
   context.fillStyle = 'white'
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(image, 0, 0, canvas.width, canvas.height)
 }
 
 async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: CanvasRenderingContext2D) {
-  const maxSide = 2048
   const canvas = context.canvas
-  const capped = Math.max(image.naturalWidth, image.naturalHeight) > maxSide
-  if (capped) drawImage(context, image, maxSide, false)
 
   const browser = globalThis as typeof globalThis & { BarcodeDetector?: NativeDetector }
   let native = 'unavailable'
@@ -27,7 +22,7 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
   if (browser.BarcodeDetector) {
     try {
       const detector = new browser.BarcodeDetector({ formats: ['qr_code'] })
-      const codes = await detector.detect(capped ? canvas : image)
+      const codes = await detector.detect(image)
       for (const { rawValue } of codes) {
         const payload = DuitNowEmvSchema.safeParse(rawValue).data
         if (payload) return payload
@@ -39,7 +34,7 @@ async function decodeDuitNowQrFromImage(image: HTMLImageElement, context: Canvas
     }
   }
 
-  if (!capped) drawImage(context, image, maxSide, false)
+  drawImage(context, image)
   const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
   const logFailure = (reason: string, checks?: string[]) => console.error('[duitnow-qr] decode failed', {
     reason, native, width, height, originalWidth: image.naturalWidth, originalHeight: image.naturalHeight,
@@ -94,7 +89,7 @@ export async function prepareDuitNowQr(file: File) {
 
     stage = 'preview-compression'
     for (const size of [640, 480, 360, 270]) {
-      drawImage(context, image, size, true)
+      drawImage(context, image, Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight)))
       const dataUrl = canvas.toDataURL('image/webp', 0.85)
       if (!dataUrl.startsWith('data:image/webp;base64,')) break
       if (dataUrl.length <= maxQrDataUrlLength) return { dataUrl, payload }

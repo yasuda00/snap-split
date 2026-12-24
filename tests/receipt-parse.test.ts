@@ -5,15 +5,8 @@ import sampleReceipt from '../app/lib/sample-receipt.json'
 import { ParsedReceiptSchema } from '../shared/schemas/receipt'
 import { receiptChecksumMatches } from '../shared/utils/receipt-checksum'
 
-const { generateContent, limit, slidingWindow } = vi.hoisted(() => ({
-  generateContent: vi.fn(), limit: vi.fn(), slidingWindow: vi.fn(),
-}))
+const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }))
 vi.mock('@google/genai', () => ({ GoogleGenAI: class { models = { generateContent } } }))
-vi.mock('@upstash/redis', () => ({ Redis: class {} }))
-vi.mock('@upstash/ratelimit', () => ({ Ratelimit: class {
-  static slidingWindow = slidingWindow
-  limit = limit
-} }))
 
 const app = createApp({ onError: () => {} })
 app.use('/api/receipt/parse', parse)
@@ -28,9 +21,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('useRuntimeConfig', () => ({
     geminiApiKey: 'fixture', geminiModel: 'gemini-fixture',
-    upstashRedisRestUrl: 'https://fixture.invalid', upstashRedisRestToken: 'fixture',
   }))
-  limit.mockResolvedValue({ success: true })
   generateContent.mockResolvedValue({ text: JSON.stringify(receipt) })
 })
 
@@ -47,7 +38,6 @@ test('sends an inline multipart image to Flash and checks line totals without mu
   const res = await post(body)
   expect(res.status).toBe(200)
   expect(await res.json()).toEqual({ receipt, checksumMatch: true })
-  expect(slidingWindow).toHaveBeenCalledWith(5, '1 h')
   expect(generateContent).toHaveBeenCalledWith(expect.objectContaining({
     model: 'gemini-fixture', contents: expect.arrayContaining([{ inlineData: { data: png, mimeType: 'image/png' } }]),
     config: expect.objectContaining({ responseMimeType: 'application/json', responseJsonSchema: expect.any(Object) }),
@@ -60,19 +50,9 @@ test('accepts base64 JSON and preserves a mismatched printed total for review', 
   expect(await (await post()).json()).toEqual({ receipt: mismatch, checksumMatch: false })
 })
 
-test('returns 429 with sample guidance and does not call Gemini when limited', async () => {
-  limit.mockResolvedValueOnce({ success: false, reset: Date.now() + 60_000 })
-  const res = await post()
-  expect(res.status).toBe(429)
-  expect(res.headers.get('retry-after')).toBe('60')
-  expect(await res.json()).toMatchObject({ data: { code: 'RECEIPT_RATE_LIMITED' } })
-  expect(generateContent).not.toHaveBeenCalled()
-})
-
-test('does not scan when the rate-limit check times out', async () => {
-  limit.mockResolvedValueOnce({ success: true, reason: 'timeout' })
-  expect((await post()).status).toBe(503)
-  expect(generateContent).not.toHaveBeenCalled()
+test('allows more than five scans without Redis configuration', async () => {
+  for (let scan = 0; scan < 6; scan++) expect((await post()).status).toBe(200)
+  expect(generateContent).toHaveBeenCalledTimes(6)
 })
 
 test('rejects invalid uploads before calling Gemini', async () => {

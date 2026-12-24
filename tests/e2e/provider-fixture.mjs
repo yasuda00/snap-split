@@ -43,9 +43,6 @@ globalThis.fetch = async (input, init) => {
       return Response.json({ message: error.message, code: error.code, constraint: error.constraint }, { status: 400 })
     }
   }
-  if (url.hostname === 'redis.fixture.invalid') {
-    return Response.json(url.pathname === '/pipeline' ? [{ result: 0 }] : { result: 0 })
-  }
   if (url.hostname === 'generativelanguage.googleapis.com' && url.pathname.endsWith(':generateContent')) {
     const body = JSON.parse(init.body)
     if (!body.contents.some(content => content.parts.some(part => part.inlineData?.mimeType === 'image/webp' && part.inlineData.data))) {

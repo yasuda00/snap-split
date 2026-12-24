@@ -2,11 +2,10 @@ import { createApp, createRouter, toWebHandler } from 'h3'
 import { beforeEach, expect, test, vi } from 'vitest'
 import verify from '../server/api/rooms/[slug]/verify-slip.post'
 
-const { generateContent, evalQuota, broadcastEvent } = vi.hoisted(() => ({
-  generateContent: vi.fn(), evalQuota: vi.fn(), broadcastEvent: vi.fn(),
+const { generateContent, broadcastEvent } = vi.hoisted(() => ({
+  generateContent: vi.fn(), broadcastEvent: vi.fn(),
 }))
 vi.mock('@google/genai', () => ({ GoogleGenAI: class { models = { generateContent } } }))
-vi.mock('@upstash/redis', () => ({ Redis: class { eval = evalQuota } }))
 vi.mock('@liveblocks/node', () => ({ Liveblocks: class { broadcastEvent = broadcastEvent } }))
 
 const dbFetch = vi.fn<typeof fetch>()
@@ -35,9 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', dbFetch)
   vi.stubGlobal('useRuntimeConfig', () => ({
     geminiApiKey: 'fixture', geminiModel: 'gemini-fixture', liveblocksSecretKey: 'fixture',
-    upstashRedisRestUrl: 'https://fixture.invalid', upstashRedisRestToken: 'fixture',
   }))
-  evalQuota.mockResolvedValue(0)
   generateContent.mockResolvedValue({ text: JSON.stringify(valid) })
   dbFetch.mockResolvedValueOnce(rows(['b63e63f7-2c22-4fd3-a9f1-febe3670ad21', 759, 'unpaid']))
 })
@@ -47,7 +44,6 @@ test('saves only the normalized reference hash and its tail, then broadcasts', a
   const res = await post()
   expect(res.status).toBe(200)
   expect(await res.json()).toEqual({ status: 'paid', paymentRefTail: '1234' })
-  expect(evalQuota).toHaveBeenCalledWith(expect.any(String), [expect.stringMatching(/^snapsplit:verify-slip:log:/)], [3_600_000, 8, expect.any(String)])
   expect(generateContent).toHaveBeenCalledWith(expect.objectContaining({
     contents: expect.arrayContaining([{ inlineData: { data: png, mimeType: 'image/png' } }]),
     config: expect.objectContaining({ responseMimeType: 'application/json', responseJsonSchema: expect.any(Object) }),
@@ -95,22 +91,6 @@ test('rejects a concurrent update of the same share without broadcasting again',
 test('rejects a share not owned by this browser before sending any image to Gemini', async () => {
   dbFetch.mockReset().mockResolvedValueOnce(rows())
   expect((await post()).status).toBe(403)
-  expect(generateContent).not.toHaveBeenCalled()
-})
-
-test('rate-limits before querying the database or calling Gemini', async () => {
-  evalQuota.mockResolvedValueOnce(59_001)
-  const res = await post()
-  expect(res.status).toBe(429)
-  expect(res.headers.get('retry-after')).toBe('60')
-  expect(dbFetch).not.toHaveBeenCalled()
-  expect(generateContent).not.toHaveBeenCalled()
-})
-
-test('fails closed if the quota service returns an invalid result', async () => {
-  evalQuota.mockResolvedValueOnce(null)
-  expect((await post()).status).toBe(503)
-  expect(dbFetch).not.toHaveBeenCalled()
   expect(generateContent).not.toHaveBeenCalled()
 })
 
