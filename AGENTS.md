@@ -26,6 +26,8 @@ Liveblocks Storage for shared claims; set `NUXT_LIVEBLOCKS_SECRET_KEY`
 server-side. Guest profiles stay in browser storage and the host role comes
 from the room's creation cookie. Flow 5 saves the server-calculated split in
 Postgres; settled links bypass Liveblocks and let diners self-report payment.
+Room links can be shared by table QR, native share or clipboard, and WhatsApp;
+server-rendered OpenGraph tags summarize the receipt for chat previews.
 The schema is in `server/db/schema.ts`, with generated SQL in
 `drizzle/`. `npm run db:check` verifies connectivity; `/api/health` is the
 live smoke route.

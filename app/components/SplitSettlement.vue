@@ -7,9 +7,7 @@ import type { ParticipantShare } from '#shared/schemas/receipt'
 import type { SettlementLine } from '#shared/schemas/settlement'
 
 type Share = ParticipantShare & { nickname: string, lines: SettlementLine[], paymentCents: number | null, paid: boolean }
-const props = defineProps<{ slug: string, room: { currency: string, duitnowQrDataUrl: string | null, shares: Share[] } }>()
-const pageUrl = useRequestURL()
-const roomUrl = computed(() => new URL(`/split/${props.slug}`, pageUrl.origin).href)
+const props = defineProps<{ slug: string, roomUrl: string, room: { currency: string, duitnowQrDataUrl: string | null, shares: Share[] } }>()
 const guestId = ref<string>()
 const selected = ref<string>()
 const open = ref(false)
@@ -27,7 +25,7 @@ const receiptAmount = (cents: number) => formatter.value.format(cents / 100)
 const paymentAmount = (person: Share) => person.paymentCents === null ? receiptAmount(person.totalCents) : formatRinggit(person.paymentCents)
 const whatsapp = computed(() => {
   const text = ['SnapSplit · Settled bill', ...shares.value.map(person =>
-    `${person.nickname.replace(/\s+/g, ' ')} — ${paymentAmount(person)} · ${person.paid ? 'Paid' : 'Unpaid'}`), '', roomUrl.value].join('\n')
+    `${person.nickname.replace(/\s+/g, ' ')} — ${paymentAmount(person)} · ${person.paid ? 'Paid' : 'Unpaid'}`), '', props.roomUrl].join('\n')
   return `https://wa.me/?text=${encodeURIComponent(text)}`
 })
 
