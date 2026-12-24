@@ -1,16 +1,10 @@
 import { z } from 'zod'
 import { ReceiptItemSchema, ReceiptLinesSchema, type ReceiptLines } from './receipt'
-import { duitNowEmvRejection, isDuitNowEmv } from '../utils/duitnow-emv'
 
 export const currencies = ['MYR', 'JPY', 'THB', 'SGD', 'USD'] as const
 export type Currency = typeof currencies[number]
 export const maxRoomItems = 500
 export const maxQrDataUrlLength = 29_999
-const maxDuitNowEmvLength = 1024
-export const DuitNowEmvSchema = z.string().max(maxDuitNowEmvLength).refine(isDuitNowEmv, 'Invalid MYR DuitNow QR payload')
-export function duitNowPayloadRejection(raw: string) {
-  return raw.length > maxDuitNowEmvLength ? 'payload-too-long' : duitNowEmvRejection(raw)
-}
 export const DuitNowIdSchema = z.string().trim().min(1).max(80)
 const cents = z.int().min(0).max(2_147_483_647)
 
@@ -38,6 +32,5 @@ export const CreateRoomSchema = ReceiptLinesSchema.safeExtend({
   duitnowQrDataUrl: z.string().max(maxQrDataUrlLength)
     .regex(/^data:image\/webp;base64,UklGR[A-Za-z0-9+/]{15,}={0,2}$/)
     .optional(),
-  duitnowEmvPayload: DuitNowEmvSchema.optional(),
   duitnowIdLabel: DuitNowIdSchema.optional(),
 }).refine(receipt => cents.safeParse(roomTotalCents(receipt)).success, 'The edited room total is out of range')

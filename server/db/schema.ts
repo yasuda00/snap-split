@@ -16,6 +16,7 @@ export const rooms = pgTable('rooms', {
   roundingCents: integer('rounding_cents').notNull(),
   grandTotalCents: integer('grand_total_cents').notNull(),
   duitnowQrDataUrl: text('duitnow_qr_data_url'),
+  // Legacy column; no longer read or written by the app.
   duitnowEmvPayload: text('duitnow_emv_payload'),
   duitnowIdLabel: text('duitnow_id_label'),
   hostTokenHash: varchar('host_token_hash', { length: 64 }).notNull(),

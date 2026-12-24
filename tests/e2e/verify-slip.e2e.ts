@@ -50,7 +50,11 @@ test('shows an inline rejection, then marks the share paid across two screens', 
     const friendRow = friend.getByRole('button', { name: /Lin.*Unpaid/ })
     await expect(friendRow).toBeVisible()
     const drawer = payer.getByRole('dialog')
-    await expect(drawer.getByAltText('DuitNow QR with exact amount')).toBeVisible()
+    const showQr = drawer.getByAltText('Original host DuitNow QR')
+    const room = await (await request.get('/api/rooms/e2emkn')).json()
+    await expect(showQr).toHaveAttribute('src', room.duitnowQrDataUrl)
+    await expect(drawer.getByText('auto-filled', { exact: false })).toHaveCount(0)
+    await expect(drawer.getByRole('button', { name: /Copy RM.*12\.34/ })).toBeVisible()
     const picker = drawer.getByLabel('Upload Receipt to Auto-Verify')
     const image = { name: 'transfer.png', mimeType: 'image/png', buffer: png }
     await picker.setInputFiles(image)

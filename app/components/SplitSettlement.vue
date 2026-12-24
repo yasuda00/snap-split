@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { Copy, Download, Zap } from '@lucide/vue'
-import { encode, renderSVG } from 'uqr'
+import { Copy } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '~/components/ui/drawer'
 import { formatRinggit } from '~/lib/receipt-money'
 import { guestPaymentToken, savedGuestProfile } from '~/lib/split-guest'
 import { compressReceiptPhoto, receiptPhotoTypes } from '~/lib/receipt-photo'
-import { buildDynamicDuitNowQr, parseEmvQr } from '#shared/utils/duitnow-emv'
 import type { ParticipantShare } from '#shared/schemas/receipt'
 import type { SettlementLine } from '#shared/schemas/settlement'
 import type { Presence } from '~/composables/useLiveblocksRoom'
 
 type Share = ParticipantShare & { nickname: string, lines: SettlementLine[], paymentCents: number | null, status: 'paid' | 'unpaid', legacyReportedPaid: boolean, paymentRefTail: string | null }
-const props = defineProps<{ slug: string, roomUrl: string, room: { currency: string, duitnowQrDataUrl: string | null, duitnowEmvPayload: string | null, duitnowIdLabel: string | null, shares: Share[] } }>()
+const props = defineProps<{ slug: string, roomUrl: string, room: { currency: string, duitnowQrDataUrl: string | null, duitnowIdLabel: string | null, shares: Share[] } }>()
 const emit = defineEmits<{ activity: [activity: Presence['activity']], verified: [guestId: string, paymentRefTail: string | null], reload: [] }>()
 const guestId = ref<string>()
 const paymentToken = shallowRef<string>()
@@ -20,21 +18,12 @@ const verifying = ref(false)
 const receiptError = ref('')
 const selected = ref<string>()
 const open = ref(false)
-const showOriginal = ref(false)
 const notice = ref('')
 const shares = computed(() => props.room.shares)
 const share = computed(() => shares.value.find(person => person.guestId === selected.value))
-const dynamicPayload = computed(() => {
-  const raw = props.room.duitnowEmvPayload
-  return raw ? buildDynamicDuitNowQr(raw, share.value?.paymentCents ?? 0) : null
-})
-const dynamicImage = computed(() => dynamicPayload.value
-  ? `data:image/svg+xml,${encodeURIComponent(renderSVG(dynamicPayload.value, { border: 4 }))}` : null)
-const payee = computed(() => props.room.duitnowEmvPayload
-  ? parseEmvQr(props.room.duitnowEmvPayload)?.find(node => node.tag === '59')?.value || 'host' : 'host')
 watchEffect(() => {
   const own = shares.value.find(person => person.guestId === guestId.value)
-  const viewingQr = open.value && (dynamicImage.value || props.room.duitnowQrDataUrl) && (share.value?.paymentCents ?? 0) > 0
+  const viewingQr = open.value && props.room.duitnowQrDataUrl && (share.value?.paymentCents ?? 0) > 0
   emit('activity', own?.status === 'paid' ? 'paid' : viewingQr ? 'viewing_qr' : 'claiming')
 })
 const formatter = computed(() => new Intl.NumberFormat('en-MY', {
@@ -61,7 +50,6 @@ function showShare(id: string) {
   selected.value = id
   notice.value = ''
   receiptError.value = ''
-  showOriginal.value = false
   open.value = true
 }
 
@@ -106,33 +94,6 @@ async function copy(value: string, label: string) {
   } catch { notice.value = `Could not copy ${label.toLowerCase()}. Enter the displayed value in your bank app.` }
 }
 
-function saveQr() {
-  if (!dynamicPayload.value || !share.value) return
-  try {
-    const canvas = document.createElement('canvas')
-    canvas.width = 1080
-    canvas.height = 1350
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('Canvas unavailable')
-    const { data } = encode(dynamicPayload.value, { border: 0 })
-    const step = Math.floor(960 / (data.length + 8))
-    const x = Math.floor((canvas.width - data.length * step) / 2)
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.fillStyle = '#000'
-    data.forEach((row, i) => row.forEach((dark, j) => {
-      if (dark) ctx.fillRect(x + j * step, 100 + i * step, step, step)
-    }))
-    ctx.font = 'bold 44px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText(`Pay ${payee.value} • ${paymentAmount(share.value)}`, 540, 1160, 960)
-    const link = document.createElement('a')
-    link.href = canvas.toDataURL('image/png')
-    link.download = 'snapsplit-duitnow.png'
-    link.click()
-    notice.value = 'PNG download started. If it lands in Files, save it to Photos before opening your bank app.'
-  } catch { notice.value = 'Could not save the QR. Take a screenshot of the code instead.' }
-}
 </script>
 
 <template>
@@ -170,19 +131,16 @@ function saveQr() {
           <p class="flex justify-between gap-3 border-t pt-3 font-semibold"><span>{{ share.totalCents < 0 ? 'Credit' : 'Total' }}</span><span class="tabular-nums">{{ paymentAmount(share) }}</span></p>
           <p v-if="share.status === 'paid'" class="font-medium">Paid ✅ <span v-if="share.paymentRefTail">· #...{{ share.paymentRefTail }}</span></p>
           <template v-else-if="(share.paymentCents ?? 0) > 0">
-            <div v-if="dynamicImage || room.duitnowQrDataUrl" class="grid justify-items-center gap-2 rounded-lg border bg-white p-3 text-black">
-              <span v-if="dynamicImage && !showOriginal" class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-950"><Zap class="size-4" aria-hidden="true" /> {{ paymentAmount(share) }} auto-filled</span>
-              <img :src="(showOriginal ? room.duitnowQrDataUrl : dynamicImage || room.duitnowQrDataUrl) || undefined" width="224" height="224" class="h-auto max-h-64 w-56 max-w-full object-contain" :alt="dynamicImage && !showOriginal ? 'DuitNow QR with exact amount' : 'Original host DuitNow QR'">
+            <div v-if="room.duitnowQrDataUrl" class="grid justify-items-center gap-2 rounded-lg border bg-white p-3 text-black">
+              <img :src="room.duitnowQrDataUrl" width="224" height="224" class="h-auto max-h-64 w-56 max-w-full object-contain" alt="Original host DuitNow QR">
             </div>
-            <p v-else class="text-sm text-muted-foreground">The host did not add a DuitNow QR.</p>
-            <Button v-if="dynamicImage && !showOriginal" @click="saveQr"><Download aria-hidden="true" /> Save QR to Photos (PNG)</Button>
-            <Button v-if="dynamicImage && room.duitnowQrDataUrl" variant="ghost" class="h-auto min-h-9 whitespace-normal" @click="showOriginal = !showOriginal">{{ showOriginal ? 'Show QR with exact amount' : 'Trouble scanning? Show original QR' }}</Button>
+            <p v-else class="text-sm text-muted-foreground">No DuitNow QR image is available for this room.</p>
             <div class="flex flex-wrap gap-2">
               <Button variant="outline" class="rounded-full" @click="copy(((share.paymentCents ?? 0) / 100).toFixed(2), 'Amount')"><Copy aria-hidden="true" /> Copy {{ paymentAmount(share) }}</Button>
               <Button v-if="room.duitnowIdLabel" variant="outline" class="rounded-full" @click="copy(room.duitnowIdLabel, 'DuitNow ID')"><Copy aria-hidden="true" /> Copy DuitNow ID</Button>
             </div>
             <p v-if="room.duitnowIdLabel" class="break-all text-sm">DuitNow ID: {{ room.duitnowIdLabel }}</p>
-            <p v-if="dynamicImage" class="text-sm text-muted-foreground">Open Scan from Gallery in your bank app. Check the recipient and amount before sending.</p>
+            <p v-if="room.duitnowQrDataUrl" class="text-sm text-muted-foreground">Scan the host’s QR or screenshot it for your bank app’s gallery scanner. Enter your share and check the recipient and amount before sending. If the amount is locked and doesn’t match, use the host’s DuitNow ID or ask the host how to pay.</p>
             <div v-if="share.guestId === guestId && paymentToken" class="grid gap-2">
               <label class="grid gap-2 rounded-lg border border-dashed p-3 text-sm font-semibold" @dragover.prevent @drop.prevent="($event.dataTransfer?.files[0] && verifyReceipt($event.dataTransfer.files[0]))">
                 Upload Receipt to Auto-Verify

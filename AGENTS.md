@@ -29,12 +29,12 @@ server-side. Guest profiles stay in browser storage and the host role comes
 from the room's creation cookie. Flow 5 saves the server-calculated split in
 Postgres; settled links load without Liveblocks, and returning participants
 can connect for payment presence and celebrations without writing Storage.
-Settlement offers exact-amount DuitNow QR downloads. Manual payment status writes
+Settlement shows the host’s uploaded DuitNow QR and lets guests copy their share amount. Manual payment status writes
 are removed, and legacy self-reports are not verified. Returning guests can
 upload a transfer receipt for their own share. Gemini checks the screenshot,
 not the bank ledger; the app does not save the image. Run `npm run test:e2e`
 for the receipt flow with mocked providers and disposable Postgres.
-Apply `0003_verified_settlement.sql` after `0002` before deploying the QR changes.
+Apply `0003_verified_settlement.sql` after `0002` before deploying the receipt verification changes.
 Apply `0002_liveblocks_claim_backup.sql` before deploying this build, even
 if backups are disabled: room creation uses the updated schema. Enable idle
 claim backups by registering `/api/webhooks/liveblocks` for `storageUpdated`

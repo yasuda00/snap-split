@@ -20,11 +20,10 @@ export default defineEventHandler(async (event) => {
     roundingCents: rooms.roundingCents,
     status: rooms.status,
     duitnowQrDataUrl: rooms.duitnowQrDataUrl,
-    duitnowEmvPayload: rooms.duitnowEmvPayload,
     duitnowIdLabel: rooms.duitnowIdLabel,
   }).from(rooms).where(eq(rooms.slug, slug)).limit(1)
   if (!room) throw createError({ statusCode: 404 })
-  const { id, duitnowQrDataUrl, duitnowEmvPayload, duitnowIdLabel, ...details } = room
+  const { id, duitnowQrDataUrl, duitnowIdLabel, ...details } = room
   const items = await db.select({ id: roomItems.id, name: roomItems.name, priceCents: roomItems.priceCents })
     .from(roomItems).where(eq(roomItems.roomId, id)).orderBy(roomItems.sortOrder)
   const receipt = { ...details, items: items.map(item => ({ ...item, qty: 1 })) }
@@ -33,5 +32,5 @@ export default defineEventHandler(async (event) => {
   const { guestId, nickname, subtotalCents, extraCents, totalCents, lines, paymentCents, status, paid, paymentRefTail } = participantShares
   const shares = await db.select({ guestId, nickname, subtotalCents, extraCents, totalCents, lines, paymentCents, status, legacyReportedPaid: paid, paymentRefTail })
     .from(participantShares).where(eq(participantShares.roomId, id)).orderBy(nickname, guestId)
-  return { ...receipt, status: 'settled' as const, duitnowQrDataUrl, duitnowEmvPayload, duitnowIdLabel, shares }
+  return { ...receipt, status: 'settled' as const, duitnowQrDataUrl, duitnowIdLabel, shares }
 })

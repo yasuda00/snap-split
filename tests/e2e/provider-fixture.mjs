@@ -9,8 +9,8 @@ for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sq
   await db.exec(await readFile(new URL(file, migrations), 'utf8'))
 }
 const { rows: [room] } = await db.query(`
-  insert into rooms (slug, merchant_name, currency, tax_cents, service_charge_cents, discount_cents, rounding_cents, grand_total_cents, host_token_hash, status, duitnow_emv_payload)
-  values ('e2emkn', 'E2E Makan', 'MYR', 0, 0, 0, 0, 2468, 'fixture', 'settled', '0002010102112604000053034585802MY5904CAFE6304C45C')
+  insert into rooms (slug, merchant_name, currency, tax_cents, service_charge_cents, discount_cents, rounding_cents, grand_total_cents, host_token_hash, status, duitnow_qr_data_url, duitnow_emv_payload)
+  values ('e2emkn', 'E2E Makan', 'MYR', 0, 0, 0, 0, 2468, 'fixture', 'settled', 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAfQ//73v/+BiOh/AAA=', '0002010102112604000053034585802MY5904CAFE6304C45C')
   returning id
 `)
 for (const [guestId, token, nickname] of [
