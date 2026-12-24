@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Check } from '@lucide/vue'
 import { Button } from '~/components/ui/button'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '~/components/ui/drawer'
 import { Input } from '~/components/ui/input'
@@ -34,7 +35,10 @@ function join() {
             <div class="flex flex-wrap gap-2">
               <label v-for="(value, name) in avatarColors" :key="value" class="cursor-pointer">
                 <input v-model="color" type="radio" name="avatar-color" :value="value" class="peer sr-only">
-                <span class="inline-block rounded-full px-2.5 py-1 text-xs font-semibold text-white ring-offset-2 peer-checked:ring-2 peer-focus-visible:ring-2 peer-focus-visible:ring-offset-4" :style="{ backgroundColor: value }">{{ name }}</span>
+                <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-white outline-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-foreground" :style="{ backgroundColor: value }">
+                  <Check class="size-3" :class="{ invisible: color !== value }" aria-hidden="true" />
+                  {{ name }}
+                </span>
               </label>
             </div>
           </fieldset>
