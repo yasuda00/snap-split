@@ -1,3 +1,4 @@
+import { ApiError } from '@google/genai'
 import { createApp, toWebHandler } from 'h3'
 import { beforeEach, expect, test, vi } from 'vitest'
 import parse from '../server/api/receipt/parse.post'
@@ -6,7 +7,10 @@ import { ParsedReceiptSchema } from '../shared/schemas/receipt'
 import { receiptChecksumMatches } from '../shared/utils/receipt-checksum'
 
 const { generateContent } = vi.hoisted(() => ({ generateContent: vi.fn() }))
-vi.mock('@google/genai', () => ({ GoogleGenAI: class { models = { generateContent } } }))
+vi.mock('@google/genai', async (importOriginal) => ({
+  ApiError: (await importOriginal<typeof import('@google/genai')>()).ApiError,
+  GoogleGenAI: class { models = { generateContent } },
+}))
 
 const app = createApp({ onError: () => {} })
 app.use('/api/receipt/parse', parse)
@@ -53,6 +57,24 @@ test('accepts base64 JSON and preserves a mismatched printed total for review', 
 test('allows more than five scans without Redis configuration', async () => {
   for (let scan = 0; scan < 6; scan++) expect((await post()).status).toBe(200)
   expect(generateContent).toHaveBeenCalledTimes(6)
+})
+
+test.each([
+  { error: new ApiError({ status: 429, message: 'private upstream details' }), details: { status: 429 } },
+  { error: new Error('private upstream details'), details: { reason: 'no_http_status' } },
+])('logs only safe Gemini failure metadata and preserves the scan fallback', async ({ error, details }) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    generateContent.mockRejectedValueOnce(error)
+    const response = await post()
+    expect(response.status).toBe(503)
+    const body = await response.text()
+    expect(JSON.parse(body).data).toEqual({ code: 'RECEIPT_SCAN_UNAVAILABLE' })
+    expect(body).not.toContain('private upstream details')
+    expect(warn.mock.calls).toEqual([['[receipt-scan] Gemini generateContent failed', details]])
+  } finally {
+    warn.mockRestore()
+  }
 })
 
 test('rejects invalid uploads before calling Gemini', async () => {

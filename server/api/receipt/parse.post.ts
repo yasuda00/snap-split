@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai'
+import { ApiError, GoogleGenAI } from '@google/genai'
 import { createError, defineEventHandler, setResponseHeader } from 'h3'
 import { z } from 'zod'
 import { ParsedReceiptSchema } from '../../../shared/schemas/receipt'
@@ -39,7 +39,11 @@ export default defineEventHandler(async (event) => {
       config: { responseMimeType: 'application/json', responseJsonSchema, httpOptions: { timeout: 30_000 } },
     })
     output = response.text
-  } catch {
+  } catch (error) {
+    // The SDK error message may contain the upstream response body.
+    console.warn('[receipt-scan] Gemini generateContent failed', error instanceof ApiError
+      ? { status: error.status }
+      : { reason: 'no_http_status' })
     throw unavailable()
   }
 
